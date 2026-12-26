@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>사진 받기</title>
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<!-- 이 페이지가 자료를 주고받을 수 있는 곳은 구글 앱스스크립트뿐이다 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light;--ink:#1c1216;--pink:#ff9dbf}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:radial-gradient(#ffd0df 2.5px,transparent 3px) 0 0/24px 24px #fff7fa;color:var(--ink);font:500 17px/1.6 'IBM Plex Sans KR','Apple SD Gothic Neo',sans-serif}
+main{max-width:420px;margin:0 auto;padding:36px 24px 48px;display:flex;flex-direction:column;align-items:center;gap:28px;text-align:center}
+h1,p{margin:0;word-break:keep-all}h1{font-family:'Black Han Sans','IBM Plex Sans KR',sans-serif;font-weight:400;font-size:34px;line-height:1.2}
+.paper{position:relative;width:100%;max-width:320px;background:#fff;border:solid var(--ink);border-width:0 3px;margin:8px 0}
+.paper img{display:block;width:100%;height:auto}
+.paper::before,.paper::after{content:"";position:absolute;left:-3px;right:-3px;top:-13px;height:14px;background:url(zig.svg) 0 0/18px 14px round}
+.paper::after{top:auto;bottom:-13px;transform:scaleY(-1)}
+button{font:inherit;font-weight:700;font-size:20px;color:inherit;min-height:60px;width:100%;max-width:320px;border:3px solid var(--ink);border-radius:14px;background:var(--pink);box-shadow:0 6px 0 var(--ink);cursor:pointer}
+button:active{transform:translateY(5px);box-shadow:0 1px 0 var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<h1 id="h" aria-live="polite">사진을 불러오는 중이에요</h1>
+<div class="paper" id="paper" hidden><img id="im" alt="영수증 사진"></div>
+<button id="save" hidden>사진 저장</button>
+<p id="p"></p>
+</main>
+<script src="common.js"></script>
+<script src="get.js"></script>
+</body>
+</html>

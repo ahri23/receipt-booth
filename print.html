@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>인쇄 창</title>
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<!-- 이 페이지가 자료를 주고받을 수 있는 곳은 구글 앱스스크립트와 이 PC의 예비 인쇄 프로그램뿐이다 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob:; connect-src https://script.google.com https://script.googleusercontent.com http://localhost:8123; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@500;700&display=swap">
+<style id="pg">@page{size:80mm 110mm;margin:0}</style>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#fff;color:#1c1216;font:500 18px/1.6 'IBM Plex Sans KR','Malgun Gothic',sans-serif}
+main{max-width:680px;margin:0 auto;padding:40px 24px;display:flex;flex-direction:column;gap:24px}
+h1,h2,p{margin:0}h1{font-size:32px;line-height:1.3;font-weight:700}
+#state{font-size:24px;font-weight:700}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+button{font:inherit;font-weight:700;min-height:48px;padding:0 20px;border:2px solid #1c1216;border-radius:8px;background:#fff;color:#1c1216;cursor:pointer}
+button.main{background:#ff9dbf}button:disabled{opacity:.4;cursor:default}
+label{display:block}input{font:inherit;width:100%;min-height:48px;padding:6px 12px;border:2px solid #1c1216;border-radius:8px}
+.chk{display:flex;align-items:center;gap:10px}.chk input{width:24px;min-height:24px;height:24px;margin:0;flex:none}
+fieldset{border:0;border-top:2px solid #1c1216;margin:0;padding:16px 0 0;min-width:0}legend{font-weight:700;padding:0;float:left;width:100%;font-size:22px}legend+*{clear:both}
+h2{font-size:18px;padding:12px 0 8px}.opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.opts label{display:flex;gap:10px;align-items:flex-start;padding:12px;border:2px solid #d9c7ce;border-radius:8px;cursor:pointer}.opts label:has(:checked){border-color:#1c1216;background:#ffd9e6}
+.opts input{width:20px;height:20px;min-height:0;margin:5px 0 0;flex:none;accent-color:#d11a5b}.opts b{display:block}fieldset:disabled{opacity:.45}#sv{padding-top:10px;min-height:39px}
+details{border-top:2px solid #1c1216;padding-top:16px}summary{font-weight:700;cursor:pointer}
+details>div{display:flex;flex-direction:column;gap:16px;padding-top:16px}
+#sheet{display:none}
+@media print{main{display:none}#sheet{display:block;width:273.07px;height:auto;margin:0 auto;image-rendering:pixelated}}
+</style>
+</head>
+<body>
+<main>
+<h1>인쇄 창</h1>
+<div><p id="state" aria-live="polite">준비 중</p><p id="log"></p><p id="kept"></p></div>
+<div class="row"><button id="t1" disabled>한 컷 시험 인쇄</button><button id="t4" disabled>네 컷 시험 인쇄</button><button id="re">영수증 파일 다시 인쇄</button><input id="file" type="file" accept="image/png" multiple hidden></div>
+<fieldset id="look" disabled>
+<legend>인쇄 설정</legend>
+<h2>점 찍는 방식</h2>
+<div class="opts">
+<label><input type="radio" name="dither" value="atkinson" checked><span><b>앳킨슨</b>밝고 깔끔하게</span></label>
+<label><input type="radio" name="dither" value="floyd"><span><b>플로이드</b>명암을 고르게</span></label>
+<label><input type="radio" name="dither" value="jarvis"><span><b>자비스</b>부드럽게</span></label>
+</div>
+<h2>진하기</h2>
+<div class="opts">
+<label><input type="radio" name="tone" value="light"><span><b>연하게</b></span></label>
+<label><input type="radio" name="tone" value="normal" checked><span><b>보통</b></span></label>
+<label><input type="radio" name="tone" value="dark"><span><b>진하게</b></span></label>
+</div>
+<p id="sv" aria-live="polite"></p>
+</fieldset>
+<details id="set">
+<summary>연결 설정</summary>
+<div>
+<label>연결 주소<input id="url" autocomplete="off" spellcheck="false"></label>
+<label>연결 암호<input id="pass" autocomplete="off" spellcheck="false"></label>
+<div class="row"><button id="make">새 암호 만들기</button><button id="save" class="main">저장</button></div>
+<label>구글 스크립트 속성 BOOTH_ID에 넣을 값<input id="gid" readonly></label>
+<label>아이패드에서 열 주소<input id="pad" readonly></label>
+<label class="chk"><input id="raw" type="checkbox"> 드라이버를 거치지 않고 프린터로 바로 보내기</label>
+</div>
+</details>
+</main>
+<img id="sheet" alt="">
+<script src="common.js"></script>
+<script src="print.js"></script>
+</body>
+</html>
