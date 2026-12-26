@@ -15,7 +15,9 @@ const Booth = (() => {
     four: { n: 4, take: 6, w: 222, h: 258, H: 732, book: 604, at: [[18, 28], [272, 28], [18, 296], [272, 296]], demo: ['demo-1.png', 'demo-2.png', 'demo-3.png', 'demo-4.png'] }
   };
   const FONT = '"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
-  const RELAY = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
+
+  /* 개인 계정과 학교(기관) 계정은 주소 모양이 달라서 한 가지로 맞춘다 */
+  const relay = u => { const m = u.trim().match(/^https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+|macros)\/s\/([\w-]+)\/exec\/?$/); return m ? `https://script.google.com/macros/s/${m[1]}/exec` : ''; };
 
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const get = k => { try { return localStorage.getItem('booth-' + k) || ''; } catch { return ''; } };
@@ -73,7 +75,7 @@ const Booth = (() => {
   /* ---------- 중계 서버 ---------- */
   async function call(act, more = {}, ms = 20000) {
     const url = get('url'), pass = get('pass');
-    if (!RELAY.test(url) || !pass) return { ok: false, error: 'setup' };
+    if (relay(url) !== url || !pass) return { ok: false, error: 'setup' };
     const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
     try {
       const r = await fetch(url, { method: 'POST', body: JSON.stringify({ act, id: (await keys(pass)).id, ...more }), signal: c.signal, referrerPolicy: 'no-referrer', credentials: 'omit', cache: 'no-store' });
@@ -208,5 +210,5 @@ const Booth = (() => {
     }
     return compose(kind, shots, brand);
   }
-  return { KIND, RELAY, wait, get, put, norm, keys, newPass, b64, pack, seal, unseal, call, share, take, brand, dots, compose, paint, view, refit, demo };
+  return { KIND, relay, wait, get, put, norm, keys, newPass, b64, pack, seal, unseal, call, share, take, brand, dots, compose, paint, view, refit, demo };
 })();

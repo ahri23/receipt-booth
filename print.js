@@ -74,7 +74,7 @@ $('look').onchange = async () => {
   $('sv').textContent = r.ok ? '저장했어요. 다음 촬영부터 적용돼요' : '저장하지 못했어요';
 };
 async function hints() {
-  const p = Booth.norm($('pass').value), m = $('url').value.trim().match(/\/s\/([\w-]+)\/exec$/);
+  const p = Booth.norm($('pass').value), m = Booth.relay($('url').value).match(/\/s\/([\w-]+)\/exec$/);
   $('gid').value = p.length === 16 ? (await Booth.keys(p)).id : '';
   $('pad').value = m ? new URL('./', location.href).href + '#r=' + m[1] : '';
 }
@@ -88,9 +88,9 @@ $('url').oninput = $('pass').oninput = hints;
 $('make').onclick = () => { $('pass').value = Booth.newPass(); hints(); };
 for (const i of ['gid', 'pad']) $(i).onfocus = e => e.target.select();
 $('save').onclick = () => {
-  const u = $('url').value.trim(), p = Booth.norm($('pass').value);
+  const u = Booth.relay($('url').value), p = Booth.norm($('pass').value);
   if (p.length !== 16) return say('암호 16자리를 확인해 주세요');
-  if (!Booth.RELAY.test(u)) return say('연결 주소를 확인해 주세요');
+  if (!u) return say('연결 주소를 확인해 주세요');
   Booth.put('url', u); Booth.put('pass', p); brand = null; hints(); say('저장했어요');
 };
 hints(); loop();

@@ -131,8 +131,8 @@ $('one').onclick = () => begin('one'); $('four').onclick = () => begin('four');
 $('snap').onclick = snap; $('back').onclick = $('home').onclick = goHome;
 $('again').onclick = $('redo').onclick = () => begin(kind); $('ok').onclick = () => develop(picked.map(i => shots[i])); $('print').onclick = () => send(false); $('more').onclick = () => send(true); $('end').onclick = goHome;
 $('save').onclick = async () => {
-  const u = $('url').value.trim(), p = Booth.norm($('pass').value);
-  if (!Booth.RELAY.test(u)) { $('sm').textContent = '연결 주소를 다시 확인해 주세요.'; return; }
+  const u = Booth.relay($('url').value), p = Booth.norm($('pass').value);
+  if (!u) { $('sm').textContent = '연결 주소를 다시 확인해 주세요.'; return; }
   if (p.length !== 16) { $('sm').textContent = '암호 16자리를 모두 넣어 주세요.'; return; }
   $('sm').textContent = '연결하는 중이에요.';
   if (!Booth.put('url', u) || !Booth.put('pass', p)) { $('sm').textContent = '저장하지 못했어요. 일반 창에서 열어 주세요.'; return; }
