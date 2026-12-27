@@ -2,7 +2,7 @@
 const $ = i => document.getElementById(i), { KIND, wait } = Booth;
 const trial = window.BOOTH_TRIAL; /* 연결 없이 화면만 보는 시험판 */
 const FIRST = 5, NEXT = 5, IDLE = 60;
-let kind = 'one', shots = [], picked = [], stream = null, busy = false, run = 0, idle = 0, bits = null, brand = null, set = {};
+let kind = 'one', shots = [], picked = [], stream = null, busy = false, run = 0, idle = 0, bits = null, brand = null, set = {}, camBad = false;
 
 function show(id) {
   for (const s of ['start', 'pick', 'shoot', 'choose', 'review', 'done', 'fail', 'setup']) $(s).hidden = s !== id;
@@ -12,17 +12,26 @@ function show(id) {
 function stopCam() { stream?.getTracks().forEach(t => t.stop()); stream = null; $('cam').srcObject = null; }
 /* 찍은 사진은 이 창의 메모리에만 있고, 처음 화면으로 갈 때마다 덮어써서 지운다 */
 function wipe() { shots.forEach(s => s.fill(0)); shots = []; picked = []; document.querySelectorAll('#grid canvas').forEach(c => Booth.view(null, c)); bits?.o.fill(0); bits = null; Booth.view(null, $('rc')); Booth.view(null, $('dc')); $('qr').hidden = true; $('qc').width = $('qc').width; }
-function goHome() { run++; busy = false; stopCam(); wipe(); $('count').hidden = true; show(brand ? 'start' : 'setup'); if (brand && !trial) Booth.brand().then(r => { if (r.ok && r.set) set = r.set; }); }
-function fail(h, p) { stopCam(); wipe(); busy = false; $('fh').textContent = h; $('fp').textContent = p; show('fail'); }
+function goHome() { if (camBad) { location.reload(); return; } run++; busy = false; stopCam(); wipe(); $('count').hidden = true; show(brand ? 'start' : 'setup'); if (brand && !trial) Booth.brand().then(r => { if (r.ok && r.set) set = r.set; }); }
+/* 출력만 안 된 때는 사진을 남겨 두고 다시 보낼 수 있게 한다. 3분 뒤에는 지운다 */
+function fail(h, p, keep) { stopCam(); if (!keep) wipe(); busy = false; $('fh').textContent = h; $('fp').textContent = p; $('resend').hidden = !keep; show('fail'); if (keep) { clearTimeout(idle); idle = setTimeout(goHome, 180000); } }
+/* 카메라 허용을 거절하면 사파리는 화면을 새로 열 때까지 다시 묻지 않는다. 처음으로 돌아갈 때 새로 연다 */
+function noCam(h, p) { camBad = !trial; fail(h, p); }
+const live = () => { const t = stream?.getVideoTracks()[0]; return !!t && t.readyState === 'live' && !t.muted && $('cam').videoWidth > 0; };
 
 async function openCam() {
-  if (stream?.active) return true;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } } });
-    const v = $('cam'); v.srcObject = stream; await v.play().catch(() => { });
-    for (let i = 0; i < 50 && !v.videoWidth; i++) await wait(100);
-    return !!v.videoWidth;
-  } catch { return false; }
+  if (live()) return true;
+  for (let n = 0; n < 2; n++) {
+    stopCam();
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } } });
+      const v = $('cam'); v.srcObject = stream; await v.play().catch(() => { });
+      for (let i = 0; i < 50 && !live(); i++) await wait(100);
+      if (live()) return true;
+    } catch (e) { if (e.name === 'NotAllowedError') return false; }
+    await wait(500);
+  }
+  return false;
 }
 async function begin(k) {
   if (busy) return; busy = true; kind = k; wipe(); const me = run;
@@ -30,7 +39,7 @@ async function begin(k) {
   $('snap').hidden = $('back').hidden = false; show('shoot');
   const ok = await openCam(); if (me !== run) { stopCam(); return; }
   busy = false;
-  if (!ok) fail('카메라를 켤 수 없어요', '카메라 사용을 허용한 뒤 다시 열어 주세요.');
+  if (!ok) noCam('카메라를 켤 수 없어요', '처음으로 돌아가 카메라를 허용해 주세요.');
 }
 /* 보이는 틀과 같은 비율로 잘라 담는다. 저장본은 좌우를 뒤집지 않는다 */
 function grab(w, h) {
@@ -52,6 +61,7 @@ async function snap() {
     for (let t = s ? NEXT : FIRST; t > 0; t--) { $('count').textContent = t; await wait(1000); if (me !== run) return; }
     $('count').hidden = true;
     const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+    if (!live()) return noCam('카메라가 멈췄어요', '처음으로 돌아가 다시 찍어 주세요.');
     shots.push(grab(K.w, K.h)); await wait(600); if (me !== run) return;
   }
   stopCam(); busy = false;
@@ -92,15 +102,19 @@ function drawQR(text) {
 async function send(again) {
   if (busy || !bits) return; busy = true; const me = run;
   $('more').disabled = true; $('dp').textContent = '출력 중이에요. 프린터에서 사진을 가져가세요.';
-  show('done'); if (!again) Booth.view(bits, $('dc'));
+  show('done'); clearTimeout(idle); if (!again || !$('dc').dataset.ok) Booth.view(bits, $('dc'));
   let r;
   if (trial) { $('dp').textContent = '시험판이라 실제로 출력되지는 않아요.'; await wait(800); r = { ok: true, ready: true }; }
-  else try { r = await Booth.call('send', { box: await Booth.seal({ ...bits, again }, Booth.get('pass')) }); } catch { r = { ok: false }; }
-  if (me !== run) return;
-  if (!r.ok) return fail('출력하지 못했어요', '인터넷 연결을 확인하고 다시 찍어 주세요.');
-  if (!r.ready) return fail('프린터 PC가 꺼져 있어요', '사서 선생님께 알려 주세요.');
+  else for (let n = 0; n < 3; n++) { /* 학교 인터넷이나 PC가 잠깐 늦을 수 있어 세 번까지 보내 본다 */
+    if (n) { await wait(4000); if (me !== run) return; }
+    try { r = await Booth.call('send', { box: await Booth.seal({ ...bits, again }, Booth.get('pass')) }); } catch { r = { ok: false }; }
+    if (me !== run) return;
+    if ((r.ok && r.ready) || r.error === 'id') break;
+  }
+  if (!r.ok) return fail('출력하지 못했어요', '인터넷 연결을 확인한 뒤 다시 출력해 주세요.', true);
+  if (!r.ready) return fail('프린터 PC가 꺼져 있어요', '사서 선생님께 알려 주세요.', true);
   if (!again) {
-    const link = trial ? '도서관 사진기 시험판 QR입니다. 프린터와 연결한 뒤에는 이 QR로 사진을 받을 수 있습니다.' : await Booth.share(bits).catch(() => '');
+    const link = trial ? '도서관 사진기 시험판 QR입니다. 프린터와 연결한 뒤에는 이 QR로 사진을 받을 수 있습니다.' : await Booth.share(bits).catch(() => '') || await Booth.share(bits).catch(() => '');
     if (me !== run) return;
     if (link) drawQR(link);
   }
@@ -129,7 +143,7 @@ async function boot() {
 $('start').onclick = () => { show('pick'); try { navigator.wakeLock?.request('screen').catch(() => { }); } catch { } };
 $('one').onclick = () => begin('one'); $('four').onclick = () => begin('four');
 $('snap').onclick = snap; $('back').onclick = $('home').onclick = goHome;
-$('again').onclick = $('redo').onclick = () => begin(kind); $('ok').onclick = () => develop(picked.map(i => shots[i])); $('print').onclick = () => send(false); $('more').onclick = () => send(true); $('end').onclick = goHome;
+$('again').onclick = $('redo').onclick = () => begin(kind); $('ok').onclick = () => develop(picked.map(i => shots[i])); $('print').onclick = () => send(false); $('more').onclick = () => send(true); $('resend').onclick = () => send(false); $('end').onclick = goHome;
 $('save').onclick = async () => {
   const u = Booth.relay($('url').value), p = Booth.norm($('pass').value);
   if (!u) { $('sm').textContent = '연결 주소를 다시 확인해 주세요.'; return; }

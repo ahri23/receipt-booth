@@ -14,7 +14,8 @@
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@500;700&display=swap">
 <style>
-:root{color-scheme:light;--ground:#fff7fa;--dot:#ffd0df;--pink:#ff9dbf;--ink:#1c1216}
+:root{--H:100vh;color-scheme:light;--ground:#fff7fa;--dot:#ffd0df;--pink:#ff9dbf;--ink:#1c1216}
+@supports(height:100dvh){:root{--H:100dvh}}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
 body{background:radial-gradient(var(--dot) 3px,transparent 3.6px) 0 0/28px 28px var(--ground);color:var(--ink);font:500 24px/1.5 'IBM Plex Sans KR','Apple SD Gothic Neo',sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
@@ -39,8 +40,8 @@ button:focus-visible{outline:4px solid var(--ink);outline-offset:6px}
 .torn::after{top:auto;bottom:-13px;transform:scaleY(-1)}
 /* 영수증 기계 */
 .duo{padding-bottom:0;justify-content:space-between;align-items:stretch}
-.duo .col{justify-content:center;flex:1;padding-bottom:4vh}
-.mach{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;align-self:flex-end;flex:none;--u:210px;--c:33vw;--w:min(var(--c),calc((100vh - var(--u))*.73))}
+.duo .col{justify-content:center;flex:1;padding-bottom:calc(var(--H)*0.04)}
+.mach{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;align-self:flex-end;flex:none;--u:210px;--c:33vw;--w:min(var(--c),calc((var(--H) - var(--u))*.73))}
 .out{position:relative;z-index:2;width:var(--w);padding-top:16px;margin-bottom:-52px;overflow:hidden}
 .body{width:calc(var(--w) + 150px);min-width:540px;max-width:94vw;background:#fff;border:4px solid var(--ink);border-bottom:0;border-radius:56px 56px 0 0;padding:26px 28px 34px}
 .slot{height:44px;border:4px solid var(--ink);border-radius:22px;background:var(--pink);padding:8px}
@@ -84,7 +85,7 @@ section{flex-direction:column}
 #pick{flex-direction:column}
 .kinds{display:flex;gap:clamp(24px,8vmin,90px);align-items:flex-end}
 .kinds button{display:flex;flex-direction:column;align-items:center;gap:28px}
-.kinds .paper{width:min(32vw,41vh)}
+.kinds .paper{width:min(32vw,calc(var(--H)*0.41))}
 .kinds .btn{min-width:200px}
 .kinds button:active .btn{transform:translateY(6px);box-shadow:0 1px 0 var(--ink)}
 @media(max-width:600px){.kinds .btn{min-width:120px}.kinds .paper{width:39vw}}
@@ -98,7 +99,7 @@ section{flex-direction:column}
 </section>
 
 <style>
-#view{position:relative;aspect-ratio:452/536;height:min(84vh,104vw);background:#000;border:4px solid var(--ink);box-shadow:0 0 0 12px #fff,0 0 0 16px var(--ink);border-radius:6px;overflow:hidden;flex:none;margin:16px}
+#view{position:relative;aspect-ratio:452/536;height:min(calc(var(--H)*0.84),104vw);background:#000;border:4px solid var(--ink);box-shadow:0 0 0 12px #fff,0 0 0 16px var(--ink);border-radius:6px;overflow:hidden;flex:none;margin:16px}
 #view video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
 #count{position:absolute;top:16px;right:16px;min-width:clamp(84px,14vmin,124px);padding:.08em .2em;border-radius:14px;background:var(--ink);color:var(--pink);font-weight:700;font-size:clamp(52px,9.6vmin,88px);line-height:1.15;text-align:center;font-variant-numeric:tabular-nums}
 #flash{position:absolute;inset:0;background:#fff;opacity:0}
@@ -106,8 +107,8 @@ section{flex-direction:column}
 @keyframes f{0%{opacity:1}100%{opacity:0}}
 #step,#left{align-self:flex-start;background:var(--ink);color:var(--pink);border-radius:12px;padding:.15em .6em;font-weight:700;font-size:clamp(28px,4.6vmin,42px);line-height:1.3;text-align:center;font-variant-numeric:tabular-nums}
 #shoot .col .btn{min-width:220px}
-@media(orientation:portrait){#view{height:min(calc(100vh - 350px),100vw)}#shoot .col{flex-direction:row;flex-wrap:wrap;justify-content:center}#step{flex:0 0 auto;margin:0 30vw}#shoot .col .btn{min-width:200px}}
-@media(max-width:600px){#view{height:min(calc(100vh - 262px),100vw)}#shoot{gap:16px}#shoot .col .btn{min-width:150px}#view{margin:14px}}
+@media(orientation:portrait){#view{height:min(calc(var(--H) - 350px),100vw)}#shoot .col{flex-direction:row;flex-wrap:wrap;justify-content:center}#step{flex:0 0 auto;margin:0 30vw}#shoot .col .btn{min-width:200px}}
+@media(max-width:600px){#view{height:min(calc(var(--H) - 262px),100vw)}#shoot{gap:16px}#shoot .col .btn{min-width:150px}#view{margin:14px}}
 </style>
 <section id="shoot" hidden>
 <div id="view"><video id="cam" playsinline muted autoplay></video><div id="flash"></div><div id="count" hidden aria-live="assertive"></div></div>
@@ -122,15 +123,15 @@ section{flex-direction:column}
 #choose{flex-direction:column;gap:clamp(16px,3vmin,28px)}
 #grid{display:grid;grid-template-columns:repeat(3,auto);gap:clamp(12px,2.4vmin,22px)}
 #grid button{position:relative;display:block;padding:6px;background:#fff;border:4px solid var(--ink);border-radius:8px}
-#grid canvas{display:block;width:min(24vh,25vw);height:auto;aspect-ratio:222/258}
+#grid canvas{display:block;width:min(calc(var(--H)*0.24),25vw);height:auto;aspect-ratio:222/258}
 #grid button[aria-pressed=true]{box-shadow:0 0 0 7px var(--pink)}
 #grid button:disabled{opacity:.4}
 #grid b{position:absolute;top:-16px;right:-16px;width:54px;height:54px;border:4px solid var(--ink);border-radius:50%;background:var(--pink);font-size:28px;line-height:46px;text-align:center}
 #grid b:empty{display:none}
 .bar{display:flex;align-items:center;gap:24px}
 #left{align-self:auto}
-@media(orientation:portrait){#grid{grid-template-columns:repeat(2,auto)}#grid canvas{width:min(19vh,40vw)}}
-@media(max-width:600px){#choose{gap:14px;padding:14px}#grid canvas{width:min(17.4vh,40vw)}.bar{gap:10px}#left{font-size:20px;padding:.3em .5em}#grid b{width:42px;height:42px;line-height:34px;font-size:21px;top:-10px;right:-10px}}
+@media(orientation:portrait){#grid{grid-template-columns:repeat(2,auto)}#grid canvas{width:min(calc(var(--H)*0.19),40vw)}}
+@media(max-width:600px){#choose{gap:14px;padding:14px}#grid canvas{width:min(calc(var(--H)*0.174),40vw)}.bar{gap:10px}#left{font-size:20px;padding:.3em .5em}#grid b{width:42px;height:42px;line-height:34px;font-size:21px;top:-10px;right:-10px}}
 </style>
 <section id="choose" hidden>
 <h2>네 장을 골라 주세요</h2>
@@ -178,7 +179,7 @@ section{flex-direction:column}
 <div class="body"><div class="slot"><i></i></div><div class="ctl"><button class="btn sub" id="end">처음으로</button><button class="btn main" id="more">추가 출력</button></div></div>
 </div>
 </section>
-<section id="fail" hidden aria-live="polite"><h2 id="fh"></h2><p id="fp"></p><button class="btn sub" id="home">처음으로</button></section>
+<section id="fail" hidden aria-live="polite"><h2 id="fh"></h2><p id="fp"></p><div class="bar"><button class="btn sub" id="home">처음으로</button><button class="btn main" id="resend" hidden>다시 출력</button></div></section>
 
 <style>
 #setup{background:#fff;flex-direction:column;align-items:stretch;max-width:720px;margin:auto}

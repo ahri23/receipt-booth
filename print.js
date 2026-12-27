@@ -1,19 +1,32 @@
 {
-const $ = i => document.getElementById(i), { wait } = Booth;
+const $ = i => document.getElementById(i);
+/* 예비 프로그램이 이 PC에서 띄운 창이면 크롬 인쇄 대신 프린터로 바로 보낸다 */
+const NEAR = location.host === 'localhost:8123', SITE = NEAR ? 'https://ahri23.github.io/receipt-booth/' : new URL('./', location.href).href;
+/* 창이 다른 창에 가려지면 크롬이 일반 타이머를 1분에 한 번으로 늦춘다. 따로 도는 시계를 쓰면 늦춰지지 않는다 */
+const wait = (() => {
+  try {
+    const w = new Worker('tick.js'), on = new Map(); let n = 0;
+    w.onmessage = e => { on.get(e.data)?.(); on.delete(e.data); };
+    let bad = false; w.onerror = () => { bad = true; on.forEach(f => f()); on.clear(); };
+    return ms => bad ? Booth.wait(ms) : new Promise(r => { on.set(++n, r); w.postMessage([n, ms]); });
+  } catch { return Booth.wait; }
+})();
+/* 켜 둔 동안 PC 화면이 저절로 꺼지거나 이 창이 잠들지 않게 한다 */
+const awake = () => { if (!document.hidden) navigator.wakeLock?.request('screen').catch(() => { }); };
+awake(); document.addEventListener('visibilitychange', awake); navigator.locks?.request('booth', () => new Promise(() => { }));
 let chain = Promise.resolve(), count = 0, brand = null;
 const say = t => { if ($('state').textContent !== t) $('state').textContent = t; };
 
 /* 이 PC에는 파일을 남기지 않는다. 인쇄가 끝난 영수증만 관리자의 드라이브로 보낸다 */
 function sheet(bits, keep) {
   chain = chain.then(async () => {
-    const raw = Booth.get('raw') === '1' ? Booth.b64(Booth.pack(bits)) : '';
+    const raw = NEAR ? Booth.b64(Booth.pack(bits)) : '';
     const c = document.createElement('canvas'); Booth.paint(bits, c); bits.o.fill(0);
     const blob = await new Promise(r => c.toBlob(r, 'image/png')), src = URL.createObjectURL(blob), im = $('sheet');
     c.width = c.height = 0;
     try {
       if (raw) { await direct(raw, bits.h); if (keep) await store(blob, bits.kind); return; }
-      im.src = src; await im.decode();
-      $('pg').textContent = `@page{size:80mm ${Math.ceil(bits.h / 180 * 25.4) + 4}mm;margin:0}`;
+      im.src = src; await im.decode(); $('roll').style.height = Math.ceil(bits.h * 8 / 15) + 'px';
       await wait(100);
       const end = new Promise(r => addEventListener('afterprint', r, { once: true }));
       print(); await Promise.race([end, wait(8000)]);
@@ -26,9 +39,9 @@ function sheet(bits, keep) {
 async function direct(data, h) {
   for (let i = 0; i < 40; i++) {
     try {
-      const r = await (await fetch('http://localhost:8123/print', { method: 'POST', body: JSON.stringify({ w: 512, h, data }), credentials: 'omit' })).json();
+      const r = await (await fetch('/print', { method: 'POST', body: JSON.stringify({ w: 512, h, data }), credentials: 'omit' })).json();
       if (r.ok) return; say('프린터를 확인해 주세요');
-    } catch { say('바로 보내기 프로그램을 켜 주세요'); }
+    } catch { say('검은 창이 꺼졌어요. start를 다시 켜 주세요'); }
     await wait(3000);
   }
   throw new Error('direct');
@@ -50,7 +63,7 @@ async function loop() {
   for (; ;) {
     if (!brand) {
       const r = await Booth.brand();
-      if (r.ok) { brand = r.brand; $('t1').disabled = $('t4').disabled = $('look').disabled = false; paintSet(r.set || {}); }
+      if (r.ok) { brand = r.brand; $('look').disabled = false; paintSet(r.set || {}); }
       else { say(r.error === 'setup' ? '연결 설정이 필요해요' : r.error === 'id' ? '연결 암호가 맞지 않아요' : '연결하지 못했어요. 주소와 인터넷을 확인해 주세요'); if (r.error !== 'net') $('set').open = true; await wait(3000); continue; }
     }
     const r = await Booth.call('next');
@@ -76,11 +89,11 @@ $('look').onchange = async () => {
 async function hints() {
   const p = Booth.norm($('pass').value), m = Booth.relay($('url').value).match(/\/s\/([\w-]+)\/exec$/);
   $('gid').value = p.length === 16 ? (await Booth.keys(p)).id : '';
-  $('pad').value = m ? new URL('./', location.href).href + '#r=' + m[1] : '';
+  $('pad').value = m ? SITE + '#r=' + m[1] : '';
 }
-$('t1').onclick = async () => sheet(await Booth.demo('one', brand));
-$('t4').onclick = async () => sheet(await Booth.demo('four', brand));
-$('raw').checked = Booth.get('raw') === '1'; $('raw').onchange = e => Booth.put('raw', e.target.checked ? '1' : '');
+/* 연결하기 전에도 프린터만 먼저 시험할 수 있다. 그때는 이름과 로고 자리가 비어 있다 */
+$('t1').onclick = async () => sheet(await Booth.demo('one', brand || { name: '' }));
+$('t4').onclick = async () => sheet(await Booth.demo('four', brand || { name: '' }));
 $('re').onclick = () => $('file').click();
 $('file').onchange = async e => { for (const f of e.target.files) await reprint(f).catch(() => say('파일을 열지 못했어요')); e.target.value = ''; };
 $('url').value = Booth.get('url'); $('pass').value = Booth.get('pass').replace(/(.{4})(?=.)/g, '$1-');
