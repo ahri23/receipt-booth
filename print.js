@@ -14,6 +14,16 @@ const wait = (() => {
 /* 켜 둔 동안 PC 화면이 저절로 꺼지거나 이 창이 잠들지 않게 한다 */
 const awake = () => { if (!document.hidden) navigator.wakeLock?.request('screen').catch(() => { }); };
 awake(); document.addEventListener('visibilitychange', awake); navigator.locks?.request('booth', () => new Promise(() => { }));
+/* 열쇠 보관: 브라우저 안에만 있고 값을 읽거나 복사할 수 없는 형태로 둔다 */
+const vault = (mode, f) => new Promise((ok, no) => {
+  const r = indexedDB.open('booth', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onerror = () => no(r.error);
+  r.onsuccess = () => { const d = r.result, t = d.transaction('k', mode), q = f(t.objectStore('k')); t.oncomplete = () => { d.close(); ok(q.result); }; t.onerror = t.onabort = () => { d.close(); no(t.error); }; };
+});
+let held = null, made = false;
+async function keep(pass) {
+  held = await Booth.keys(pass, ['decrypt']); Booth.hold(held);
+  try { await vault('readwrite', s => s.put(held, 'k')); return true; } catch { return false; }
+}
 let chain = Promise.resolve(), count = 0, brand = null;
 const say = t => { if ($('state').textContent !== t) $('state').textContent = t; };
 
@@ -71,7 +81,7 @@ async function loop() {
     say('연결됨 · 사진을 기다리는 중');
     if (r.box) {
       say('인쇄 중');
-      try { const b = await Booth.unseal(r.box, Booth.get('pass')); await sheet(b, !b.again); count++; $('log').textContent = `이 창을 연 뒤 ${count}장 인쇄`; }
+      try { const b = await Booth.unseal(r.box); await sheet(b, !b.again); count++; $('log').textContent = `이 창을 연 뒤 ${count}장 인쇄`; }
       catch { say('사진을 풀지 못했어요. 아이패드와 암호가 같은지 확인해 주세요'); await wait(4000); }
       continue;
     }
@@ -96,15 +106,28 @@ $('t1').onclick = async () => sheet(await Booth.demo('one', brand || { name: '' 
 $('t4').onclick = async () => sheet(await Booth.demo('four', brand || { name: '' }));
 $('re').onclick = () => $('file').click();
 $('file').onchange = async e => { for (const f of e.target.files) await reprint(f).catch(() => say('파일을 열지 못했어요')); e.target.value = ''; };
-$('url').value = Booth.get('url'); $('pass').value = Booth.get('pass').replace(/(.{4})(?=.)/g, '$1-');
+$('url').value = Booth.get('url');
 $('url').oninput = $('pass').oninput = hints;
-$('make').onclick = () => { $('pass').value = Booth.newPass(); hints(); };
-for (const i of ['gid', 'pad']) $(i).onfocus = e => e.target.select();
-$('save').onclick = () => {
+$('make').onclick = () => { $('pass').value = Booth.newPass(); made = true; hints(); };
+/* 이 PC에서 처음 한 번 여는 글과, 바탕화면 바로가기에 넣는 글 */
+const app = k => `cmd /c start "" ${/Edg\//.test(navigator.userAgent) ? 'msedge' : 'chrome'} --user-data-dir="%LOCALAPPDATA%\\booth" --no-first-run ${k}--app=${SITE}print.html`;
+$('run').value = app(''); $('cut').value = app('--kiosk-printing '); $('pc').hidden = NEAR;
+for (const i of ['gid', 'pad', 'run', 'cut']) $(i).onfocus = e => e.target.select();
+$('save').onclick = async () => {
   const u = Booth.relay($('url').value), p = Booth.norm($('pass').value);
-  if (p.length !== 16) return say('암호 16자리를 확인해 주세요');
+  if (p.length !== 16 && (p || !held)) return say('암호 16자리를 확인해 주세요');
   if (!u) return say('연결 주소를 확인해 주세요');
-  Booth.put('url', u); Booth.put('pass', p); brand = null; hints(); say('저장했어요');
+  const ok = p ? await keep(p) : true;
+  Booth.put('url', u); brand = null;
+  /* 직접 넣은 암호는 바로 지운다. 여기서 새로 만든 암호는 아이패드에 옮겨 적을 수 있게 창을 닫을 때까지만 보여 준다 */
+  if (!made) { $('pass').value = ''; $('pass').placeholder = '저장돼 있어요'; }
+  await hints(); say(ok ? '저장했어요' : '저장하지 못했어요. 창을 다시 열면 암호를 또 넣어야 해요');
 };
-hints(); loop();
+(async () => {
+  try { held = await vault('readonly', s => s.get('k')) || null; } catch { }
+  if (held) Booth.hold(held);
+  const old = Booth.get('pass'); if (old) { if (!held) await keep(old); try { localStorage.removeItem('booth-pass'); } catch { } }
+  if (held) $('pass').placeholder = '저장돼 있어요';
+  hints(); loop();
+})();
 }

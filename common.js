@@ -31,15 +31,19 @@ const Booth = (() => {
   const te = new TextEncoder();
   const norm = p => p.toUpperCase().replace(/[^A-Z0-9]/g, '');
   const memo = {};
-  async function keys(pass) {
-    const p = norm(pass);
-    if (memo[p]) return memo[p];
+  async function keys(pass, use = ['encrypt', 'decrypt']) {
+    const p = norm(pass), at = p + use;
+    if (memo[at]) return memo[at];
     const base = await crypto.subtle.importKey('raw', te.encode(p), 'PBKDF2', false, ['deriveBits', 'deriveKey']);
     const how = salt => ({ name: 'PBKDF2', hash: 'SHA-256', salt: te.encode(salt), iterations: 200000 });
     const id = new Uint8Array(await crypto.subtle.deriveBits(how('booth-id'), base, 192));
-    const photo = await crypto.subtle.deriveKey(how('booth-photo'), base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-    return memo[p] = { id: [...id].map(b => b.toString(16).padStart(2, '0')).join(''), photo };
+    const photo = await crypto.subtle.deriveKey(how('booth-photo'), base, { name: 'AES-GCM', length: 256 }, false, use);
+    return memo[at] = { id: [...id].map(b => b.toString(16).padStart(2, '0')).join(''), photo };
   }
+  /* 공용 PC의 인쇄 창은 암호를 저장하지 않는다. 확인값과, 값을 꺼내 볼 수 없는 풀기 전용 열쇠만 쥔다 */
+  let held = null;
+  const hold = k => { held = k || null; };
+  const who = async () => held || keys(get('pass'));
   function newPass() {
     const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', out = [];
     while (out.length < 16) for (const b of crypto.getRandomValues(new Uint8Array(32))) if (b < 248 && out.length < 16) out.push(abc[b % 31]);
@@ -63,9 +67,9 @@ const Booth = (() => {
     const all = new Uint8Array(12 + box.length); all.set(iv); all.set(box, 12);
     return b64(all);
   }
-  async function unseal(s, pass) {
+  async function unseal(s) {
     const all = un64(s);
-    const raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.subarray(0, 12) }, (await keys(pass)).photo, all.subarray(12)));
+    const raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.subarray(0, 12) }, (await who()).photo, all.subarray(12)));
     const again = raw[0] > 127, kind = (raw[0] & 127) === 4 ? 'four' : 'one', h = KIND[kind].H, o = new Uint8Array(W * h);
     if (raw.length !== 1 + W / 8 * h) throw new Error('size');
     for (let i = 0; i < o.length; i++) o[i] = raw[1 + (i >> 3)] & (128 >> (i & 7)) ? 1 : 0;
@@ -74,11 +78,11 @@ const Booth = (() => {
 
   /* ---------- 중계 서버 ---------- */
   async function call(act, more = {}, ms = 20000) {
-    const url = get('url'), pass = get('pass');
-    if (relay(url) !== url || !pass) return { ok: false, error: 'setup' };
+    const url = get('url');
+    if (relay(url) !== url || !(held || get('pass'))) return { ok: false, error: 'setup' };
     const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
     try {
-      const r = await fetch(url, { method: 'POST', body: JSON.stringify({ act, id: (await keys(pass)).id, ...more }), signal: c.signal, referrerPolicy: 'no-referrer', credentials: 'omit', cache: 'no-store' });
+      const r = await fetch(url, { method: 'POST', body: JSON.stringify({ act, id: (await who()).id, ...more }), signal: c.signal, referrerPolicy: 'no-referrer', credentials: 'omit', cache: 'no-store' });
       return await r.json();
     } catch { return { ok: false, error: 'net' }; } finally { clearTimeout(t); }
   }
@@ -210,5 +214,5 @@ const Booth = (() => {
     }
     return compose(kind, shots, brand);
   }
-  return { KIND, relay, wait, get, put, norm, keys, newPass, b64, pack, seal, unseal, call, share, take, brand, dots, compose, paint, view, refit, demo };
+  return { KIND, relay, wait, get, put, norm, keys, hold, newPass, b64, pack, seal, unseal, call, share, take, brand, dots, compose, paint, view, refit, demo };
 })();
