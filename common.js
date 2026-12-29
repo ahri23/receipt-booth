@@ -1,7 +1,7 @@
 /* 촬영 화면과 인쇄 창이 함께 쓰는 코드. 이름과 로고는 여기 없고 연결한 뒤 받아 온다. */
 const Booth = (() => {
   /* 인쇄 설정: 점 찍는 방식 [가로, 세로, 몫]과 진하기. 인쇄 창에서 고른다 */
-  const WHITE = .96, TONE = { light: .66, normal: .8, dark: .98 };
+  const WHITE = .95, TONE = { light: .8, normal: .7, dark: .58 }, EVEN = { keep: .02, pull: .5, detail: 1.35, edge: .5, press: 1.45 };
   const DITHER = {
     atkinson: [8, [1, 0, 1], [2, 0, 1], [-1, 1, 1], [0, 1, 1], [1, 1, 1], [0, 2, 1]],
     floyd: [16, [1, 0, 7], [-1, 1, 3], [0, 1, 5], [1, 1, 1]],
@@ -125,11 +125,11 @@ const Booth = (() => {
   }
 
   /* ---------- 사진을 검은 점(1)과 흰 바탕(0)으로 ----------
-   * 1) 카메라 노이즈를 지우되 윤곽은 남긴다  2) 밝은 곳은 흰색으로 비운다
-   * 3) 오차 확산으로 점을 찍는다(기본은 앳킨슨). 윤곽 강조는 피부 잡티가 도드라져 쓰지 않는다
+   * 1) 카메라 노이즈를 지우되 윤곽은 남긴다  2) 고르지 않은 빛을 펴고 얼굴 밝기를 맞춘다
+   * 3) 오차 확산으로 점을 찍는다(기본은 앳킨슨)
    */
   function dots(px, w, h, set = {}) {
-    const [div, ...cells] = DITHER[set.dither] || DITHER.atkinson, gamma = TONE[set.tone] || TONE.normal;
+    const [div, ...cells] = DITHER[set.dither] || DITHER.atkinson, aim = TONE[set.tone] || TONE.normal;
     const n = w * h, g = new Float32Array(n), s = new Float32Array(n);
     for (let i = 0; i < n; i++) g[i] = .299 * px[i * 4] + .587 * px[i * 4 + 1] + .114 * px[i * 4 + 2];
     const near = [], tone = new Float32Array(256);
@@ -140,11 +140,36 @@ const Booth = (() => {
       for (const [i, j, k] of near) { const X = x + i, Y = y + j; if (X < 0 || X >= w || Y < 0 || Y >= h) continue; const q = g[Y * w + X], m = k * tone[Math.abs(q - v) | 0]; t += q * m; c += m; }
       s[y * w + x] = t / c;
     }
-    const hist = new Uint32Array(256), a = new Float32Array(n);
-    for (let i = 0; i < n; i++) { a[i] = s[i]; hist[Math.min(255, Math.max(0, a[i])) | 0]++; }
-    const cut = p => { let t = 0; for (let i = 0; i < 256; i++) { t += hist[i]; if (t >= n * p) return i; } return 255; };
-    let lo = cut(.015), hi = cut(WHITE); if (hi - lo < 50) { const m = (hi + lo) / 2; lo = m - 25; hi = m + 25; }
-    for (let i = 0; i < n; i++) a[i] = Math.pow(Math.min(1, Math.max(0, (a[i] - lo) / (hi - lo))), gamma);
+    /* 네모 평균. 누적합을 써서 반지름이 커도 빠르다 */
+    const box = (v, r) => {
+      const t = new Float32Array(n), u = new Float32Array(n);
+      for (let y = 0; y < h; y++) { let c = 0, m = 0; const q = y * w; for (let x = 0; x < Math.min(r, w); x++) { c += v[q + x]; m++; } for (let x = 0; x < w; x++) { if (x + r < w) { c += v[q + x + r]; m++; } if (x - r > 0) { c -= v[q + x - r - 1]; m--; } t[q + x] = c / m; } }
+      for (let x = 0; x < w; x++) { let c = 0, m = 0; for (let y = 0; y < Math.min(r, h); y++) { c += t[y * w + x]; m++; } for (let y = 0; y < h; y++) { if (y + r < h) { c += t[(y + r) * w + x]; m++; } if (y - r > 0) { c -= t[(y - r - 1) * w + x]; m--; } u[y * w + x] = c / m; } }
+      return u;
+    };
+    const span = (v, p, q) => {
+      const H = new Uint32Array(1024); let min = Infinity, max = -Infinity; for (const k of v) { if (k < min) min = k; if (k > max) max = k; }
+      const f = 1023 / (max - min || 1); for (const k of v) H[(k - min) * f | 0]++;
+      const at = z => { let t = 0; for (let i = 0; i < 1024; i++) { t += H[i]; if (t >= n * z) return min + i / f; } return max; };
+      return [at(p), at(q)];
+    };
+    const a = new Float32Array(n);
+    let [lo, hi] = span(s, .01, .985); if (hi - lo < 50) { const m = (hi + lo) / 2; lo = m - 25; hi = m + 25; }
+    for (let i = 0; i < n; i++) a[i] = Math.min(1, Math.max(0, (s[i] - lo) / (hi - lo)));
+    /* 빛이 고르지 않은 자리(창이나 형광등을 등진 얼굴)를 편다. 윤곽을 넘지 않는 넓은 밝기만 가운데로 모으고 세부는 살린다 */
+    const R = Math.round(w / 9), m1 = box(a, R), sq = new Float32Array(n); for (let i = 0; i < n; i++) sq[i] = a[i] * a[i];
+    const m2 = box(sq, R), A = new Float32Array(n), B = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const v = Math.max(0, m2[i] - m1[i] * m1[i]); A[i] = v / (v + EVEN.keep); B[i] = m1[i] * (1 - A[i]); }
+    const mA = box(A, R), mB = box(B, R), fine = box(a, 2);
+    for (let i = 0; i < n; i++) { const base = mA[i] * a[i] + mB[i]; sq[i] = base + EVEN.pull * (.6 - base) + (a[i] - base) * EVEN.detail + (a[i] - fine[i]) * EVEN.edge; }
+    [lo, hi] = span(sq, .015, WHITE);
+    for (let i = 0; i < n; i++) a[i] = Math.min(1, Math.max(0, (sq[i] - lo) / (hi - lo || 1)));
+    /* 얼굴이 오는 가운데 밝기를 재서 늘 비슷한 밝기로 찍히게 맞춘다 */
+    const mid = []; for (let y = h * .2 | 0; y < h * .68; y += 2) for (let x = w * .25 | 0; x < w * .75; x += 2) mid.push(a[y * w + x]);
+    mid.sort((x, y) => x - y); const c = Math.min(.95, Math.max(.08, mid[mid.length * .55 | 0])), gamma = Math.min(1.25, Math.max(.45, Math.log(aim) / Math.log(c)));
+    /* 얼굴보다 어두운 곳(머리카락, 눈)은 조금 더 눌러 또렷하게 한다 */
+    const dark = aim * .8;
+    for (let i = 0; i < n; i++) { const v = Math.pow(a[i], gamma); a[i] = v < dark ? dark * Math.pow(v / dark, EVEN.press) : v; }
     const o = new Uint8Array(n);
     for (let y = 0; y < h; y++) {
       const d = y & 1 ? -1 : 1;
