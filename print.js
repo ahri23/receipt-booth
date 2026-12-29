@@ -24,6 +24,17 @@ async function keep(pass) {
   held = await Booth.keys(pass, ['decrypt']); Booth.hold(held);
   try { await vault('readwrite', s => s.put(held, 'k')); return true; } catch { return false; }
 }
+/* 긴 연결 주소를 옮기지 않아도 되게, 잠근 주소를 여기 두고 8자리 코드로만 푼다. 코드는 저장소에 없다. 사진을 여는 암호와는 다른 것이다 */
+const LINK = 'pbQBqRODLfZYEytijts26k+s8Wkk+X17XrKI/tqcwfWjcFVN+itqNynmwS4fJr7d2oEVyOd5QcjCHkUHjHVu+sPNJvdpp8sKlOzpomJE5ZTN5x79xR/riNwRCrsLa7P1x+odZA==';
+async function address(t) {
+  if (!/^\s*[a-z0-9]{4}[-\s]?[a-z0-9]{4}\s*$/i.test(t)) return Booth.relay(t);
+  try {
+    const e = new TextEncoder(), all = Uint8Array.from(atob(LINK), c => c.charCodeAt(0));
+    const base = await crypto.subtle.importKey('raw', e.encode(Booth.norm(t)), 'PBKDF2', false, ['deriveKey']);
+    const k = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: e.encode('booth-link'), iterations: 600000 }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    return Booth.relay('#r=' + new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.subarray(0, 12) }, k, all.subarray(12))));
+  } catch { return ''; }
+}
 let chain = Promise.resolve(), count = 0, brand = null;
 const say = t => { if ($('state').textContent !== t) $('state').textContent = t; };
 
@@ -116,8 +127,8 @@ const app = k => `cmd /c start "" ${/Edg\//.test(navigator.userAgent) ? 'msedge'
 $('run').value = app(''); $('cut').value = app('--kiosk-printing '); $('pc').hidden = NEAR;
 for (const i of ['gid', 'pad', 'run', 'cut']) $(i).onfocus = e => e.target.select();
 $('save').onclick = async () => {
-  const u = Booth.relay($('url').value), p = Booth.norm($('pass').value), no = t => { saved = false; $('cm').textContent = t; };
-  if (!u) return no('연결 주소를 확인해 주세요. script.google.com으로 시작하고 /exec로 끝나는 주소예요');
+  const u = await address($('url').value), p = Booth.norm($('pass').value), no = t => { saved = false; $('cm').textContent = t; };
+  if (!u) return no('연결 주소나 8자리 코드를 확인해 주세요');
   if (p.length !== 16 && (p || !held)) return no(`암호는 16자리예요. 지금은 ${p.length}자리예요`);
   $('cm').textContent = '연결하는 중';
   const ok = p ? await keep(p) : true;
