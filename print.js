@@ -19,7 +19,7 @@ const vault = (mode, f) => new Promise((ok, no) => {
   const r = indexedDB.open('booth', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onerror = () => no(r.error);
   r.onsuccess = () => { const d = r.result, t = d.transaction('k', mode), q = f(t.objectStore('k')); t.oncomplete = () => { d.close(); ok(q.result); }; t.onerror = t.onabort = () => { d.close(); no(t.error); }; };
 });
-let held = null, made = false;
+let held = null, made = false, saved = false;
 async function keep(pass) {
   held = await Booth.keys(pass, ['decrypt']); Booth.hold(held);
   try { await vault('readwrite', s => s.put(held, 'k')); return true; } catch { return false; }
@@ -73,6 +73,8 @@ async function loop() {
   for (; ;) {
     if (!brand) {
       const r = await Booth.brand();
+      const why = r.ok ? '연결됐어요' : r.error === 'id' ? '암호가 맞지 않아요. 아이패드에 넣은 암호와 같은지 확인해 주세요' : r.error === 'setup' ? '' : '연결하지 못했어요. 주소와 인터넷을 확인해 주세요';
+      if (why && saved) $('cm').textContent = why;
       if (r.ok) { brand = r.brand; $('look').disabled = false; paintSet(r.set || {}); }
       else { say(r.error === 'setup' ? '연결 설정이 필요해요' : r.error === 'id' ? '연결 암호가 맞지 않아요' : '연결하지 못했어요. 주소와 인터넷을 확인해 주세요'); if (r.error !== 'net') $('set').open = true; await wait(3000); continue; }
     }
@@ -114,14 +116,15 @@ const app = k => `cmd /c start "" ${/Edg\//.test(navigator.userAgent) ? 'msedge'
 $('run').value = app(''); $('cut').value = app('--kiosk-printing '); $('pc').hidden = NEAR;
 for (const i of ['gid', 'pad', 'run', 'cut']) $(i).onfocus = e => e.target.select();
 $('save').onclick = async () => {
-  const u = Booth.relay($('url').value), p = Booth.norm($('pass').value);
-  if (p.length !== 16 && (p || !held)) return say('암호 16자리를 확인해 주세요');
-  if (!u) return say('연결 주소를 확인해 주세요');
+  const u = Booth.relay($('url').value), p = Booth.norm($('pass').value), no = t => { saved = false; $('cm').textContent = t; };
+  if (!u) return no('연결 주소를 확인해 주세요. script.google.com으로 시작하고 /exec로 끝나는 주소예요');
+  if (p.length !== 16 && (p || !held)) return no(`암호는 16자리예요. 지금은 ${p.length}자리예요`);
+  $('cm').textContent = '연결하는 중';
   const ok = p ? await keep(p) : true;
-  Booth.put('url', u); brand = null;
+  Booth.put('url', u); $('url').value = u; brand = null; saved = true;
   /* 직접 넣은 암호는 바로 지운다. 여기서 새로 만든 암호는 아이패드에 옮겨 적을 수 있게 창을 닫을 때까지만 보여 준다 */
   if (!made) { $('pass').value = ''; $('pass').placeholder = '저장돼 있어요'; }
-  await hints(); say(ok ? '저장했어요' : '저장하지 못했어요. 창을 다시 열면 암호를 또 넣어야 해요');
+  await hints(); if (!ok) say('저장하지 못했어요. 창을 다시 열면 암호를 또 넣어야 해요');
 };
 (async () => {
   try { held = await vault('readonly', s => s.get('k')) || null; } catch { }

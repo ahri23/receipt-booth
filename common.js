@@ -16,8 +16,11 @@ const Booth = (() => {
   };
   const FONT = '"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 
-  /* 개인 계정과 학교(기관) 계정은 주소 모양이 달라서 한 가지로 맞춘다 */
-  const relay = u => { const m = u.trim().match(/^https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+|macros)\/s\/([\w-]+)\/exec\/?$/); return m ? `https://script.google.com/macros/s/${m[1]}/exec` : ''; };
+  /* 개인 계정과 학교(기관) 계정은 주소 모양이 달라서 한 가지로 맞춘다. 아이패드에서 여는 주소(#r=…)를 넣어도 알아듣는다 */
+  const relay = u => {
+    const t = u.replace(/\s+/g, ''), m = t.match(/^https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+|macros)\/s\/([\w-]+)\/exec\/?$/) || t.match(/#r=([\w-]{20,})$/);
+    return m ? `https://script.google.com/macros/s/${m[1]}/exec` : '';
+  };
 
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const get = k => { try { return localStorage.getItem('booth-' + k) || ''; } catch { return ''; } };
